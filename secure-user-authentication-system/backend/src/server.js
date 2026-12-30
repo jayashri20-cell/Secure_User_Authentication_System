@@ -1,26 +1,93 @@
+
 import "dotenv/config";
+
 import express from "express";
 import cors from "cors";
-import helmet from "helmet";
-import cookieParser from "cookie-parser";
-import { connectDB } from "./config/db.js";
+import mongoose from "mongoose";
+
 import authRoutes from "./routes/authRoutes.js";
 
-if (!process.env.JWT_SECRET || !process.env.MONGO_URI) {
-  console.error("Please set JWT_SECRET and MONGO_URI in backend/.env");
-  process.exit(1);
-}
-
 const app = express();
-app.use(helmet());
-app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173", credentials: true }));
-app.use(express.json({ limit: "10kb" }));
-app.use(cookieParser());
-
-app.get("/", (req, res) => res.json({ message: "Secure Authentication API is running." }));
-app.use("/api/auth", authRoutes);
-
-app.use((req, res) => res.status(404).json({ message: "Route not found." }));
 
 const PORT = process.env.PORT || 5000;
-connectDB().then(() => app.listen(PORT, () => console.log(`Server running on port ${PORT}`)));
+
+// CORS Configuration
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://localhost:5174"
+];
+
+app.use(
+  cors({
+    origin: allowedOrigins,
+    credentials: true,
+    methods: [
+      "GET",
+      "POST",
+      "PUT",
+      "PATCH",
+      "DELETE",
+      "OPTIONS"
+    ],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization"
+    ]
+  })
+);
+
+// Middleware
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Authentication Routes
+app.use("/api/auth", authRoutes);
+
+// Home Route
+app.get("/", (req, res) => {
+  res.json({
+    success: true,
+    message: "SecureAuth Backend Running"
+  });
+});
+
+// Health Check
+app.get("/api/health", (req, res) => {
+  res.json({
+    success: true,
+    message: "API Working Successfully"
+  });
+});
+
+// Error Handler
+app.use((err, req, res, next) => {
+  console.error("Server Error:", err.message);
+
+  res.status(500).json({
+    success: false,
+    message: "Internal Server Error"
+  });
+});
+
+// MongoDB Connection
+async function startServer() {
+  try {
+    if (!process.env.MONGO_URI) {
+      throw new Error("MONGO_URI is missing in .env");
+    }
+
+    await mongoose.connect(process.env.MONGO_URI);
+
+    console.log("MongoDB connected successfully");
+
+    app.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+
+  } catch (error) {
+    console.error("Server startup failed:", error.message);
+    process.exit(1);
+  }
+}
+
+startServer();
